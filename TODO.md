@@ -60,8 +60,9 @@ Still to do:
       phone over `--adb`, 720p30 ~4 Mbps, ~6 min): rtt stays 2–40 ms with brief self-recovering spikes, 30 fps.
       `decode` (incl. the GPU→RAM readback in `Lock2D`) still drifts 10→~28 ms and then plateaus — under the
       33 ms frame budget, but with little headroom. Ideas: overlap the readback with the next decode, or keep
-      frames on the GPU. Still worth adding drop-stale-frames to the engine so latency stays bounded on
-      hardware without a usable GPU decoder.
+      frames on the GPU. Drop-stale-frames is in (`LagGuard` in `engine.rs`): once frames arrive >500 ms
+      later than the best transit seen, acam skips to the next keyframe, so latency stays bounded without a
+      usable GPU decoder. Not yet tested on the constrained laptop.
 - [x] Removed the temporary decode/deliver timing from `engine.rs::receive` (the stats line is fps, kbps
       and rtt again). To measure decode speed now: `cargo test --release --bin acam decoder_speed -- --ignored --nocapture`.
 - [ ] Windows 10 has no `MFCreateVirtualCamera` (acam reports it and points at the OBS plugin). A DirectShow

@@ -586,11 +586,13 @@ fn receive(
     let mut waiting_keyframe = true;
     let (mut frames, mut bytes, mut stat_at) = (0u32, 0usize, Instant::now());
     let mut rtt_ms = 0.0f64;
+    let (mut lag, started) = (LagGuard::default(), Instant::now());
 
     while !cancel.load(Ordering::Relaxed) {
         let p = Packet::read_from(stream)?;
         match p.kind {
             T_CODEC_CONFIG => {
+                lag = LagGuard::default(); // a new stream may restart its timestamps
                 // New SPS/PPS may carry a new resolution (e.g. after switching cameras), so start fresh.
                 decoder = None;
                 let d = decoder.insert(decode::open(&*shared.log)?);
@@ -608,6 +610,13 @@ fn receive(
             T_FRAME => {
                 bytes += p.payload.len();
                 if waiting_keyframe && !p.is_keyframe() && !has_idr(&p.payload) {
+                    continue;
+                }
+                if lag.behind(p.pts_us as i64, started.elapsed().as_micros() as i64) {
+                    // Decoding can't keep up: skip the backlog instead of letting latency grow.
+                    (shared.log)(&t!("log.falling_behind"));
+                    waiting_keyframe = true;
+                    send(&shared.ctrl, Packet::new(T_REQ_KEYFRAME, 0));
                     continue;
                 }
                 waiting_keyframe = false;
@@ -706,6 +715,30 @@ fn sync_to_magic<R: Read>(r: &mut R) -> Result<()> {
 }
 
 /// True if the Annex-B buffer contains an IDR slice (NAL type 5).
+/// Tells when frames arrive later than they used to, i.e. the receiver fell behind the phone.
+/// The smallest (local time - pts) seen is the baseline transit time; the clocks never need to agree.
+/// ponytail: phone/PC clock drift (~tens of ppm) slowly adds to the lag; it resets on every skip and
+/// new stream, so only matters for hours-long sessions.
+#[derive(Default)]
+struct LagGuard {
+    base: Option<i64>,
+}
+
+impl LagGuard {
+    const MAX_LAG_US: i64 = 500_000;
+
+    fn behind(&mut self, pts_us: i64, now_us: i64) -> bool {
+        let transit = now_us - pts_us;
+        let base = self.base.map_or(transit, |b| b.min(transit));
+        self.base = Some(base);
+        if transit - base > Self::MAX_LAG_US {
+            self.base = None;
+            return true;
+        }
+        false
+    }
+}
+
 fn has_idr(data: &[u8]) -> bool {
     data.windows(4).any(|w| w[0] == 0 && w[1] == 0 && w[2] == 1 && w[3] & 0x1f == 5)
 }
@@ -746,6 +779,19 @@ mod tests {
         assert!(has_idr(&[0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68, 2, 0, 0, 1, 0x65, 3]));
         assert!(!has_idr(&[0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68, 2]));
         assert!(!has_idr(&[0, 0, 0, 1, 0x41, 9]));
+    }
+
+    #[test]
+    fn lag_guard_trips_only_when_falling_behind() {
+        let mut g = LagGuard::default();
+        // Phone pts start at 1 s, PC clock at 0: steady 33 ms frames with jitter never trip.
+        for i in 0..100 {
+            assert!(!g.behind(1_000_000 + i * 33_000, i * 33_000 + (i % 3) * 20_000));
+        }
+        // Frames now arrive 600 ms later than the best transit seen.
+        assert!(g.behind(1_000_000 + 100 * 33_000, 100 * 33_000 + 600_000));
+        // Baseline is re-learnt after a skip.
+        assert!(!g.behind(1_000_000 + 101 * 33_000, 101 * 33_000 + 600_000));
     }
 
     #[test]
