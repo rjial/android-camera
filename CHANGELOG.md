@@ -9,8 +9,18 @@ incompatible changes only happen in a major release.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
+- Windows support for the `acam` PC app, with an installer (`acam-*-windows-x86_64-setup.exe`):
+  - "ACAM Camera" virtual webcam on Windows 11 (Media Foundation), usable in OBS, the Camera app and browsers
+    without running acam as Administrator.
+  - GPU H.264 decoding through Media Foundation, falling back to software (`ACAM_DECODER` forces a choice).
+  - The "ACAM Camera" OBS plugin for Windows, fed over a named pipe.
+- USB over ADB (`--adb`, ADB tab in the GUI): acam runs `adb forward` itself. This is the USB route on Windows,
+  where Android Open Accessory needs extra drivers.
+- acam skips to the next keyframe when it falls more than 500 ms behind the phone, so latency stays bounded.
 - MIT license.
 
 ### Changed
@@ -34,5 +44,6 @@ First public release.
   on the virtual webcam and in OBS.
 - English and Indonesian in all three parts, with a language picker in the GUI.
 
-[Unreleased]: https://github.com/rjial/android-camera/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rjial/android-camera/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rjial/android-camera/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rjial/android-camera/releases/tag/v0.1.0
