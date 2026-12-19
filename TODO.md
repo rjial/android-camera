@@ -22,12 +22,12 @@ translations and camera controls. What is still Linux-specific is listed below.
 
 ### Windows
 
-**Status: a working prototype exists on branch `windows-vcam-wip` (not merged).** The virtual camera
+**Status: merged into `main`.** The virtual camera
 shows live phone video in OBS (also through the ACAM Camera source), the Windows Camera app and browsers,
 without Administrator. GPU decode fixed the latency spiral on constrained hardware. There is an installer, and
-CI/release build it. What's left before merge: check the OBS plugin still builds on Linux (the CI job does that).
+CI/release build it.
 
-What works on the branch:
+What works:
 - [x] Foundation: Linux-only code behind `#[cfg(target_os = "linux")]`; `VirtualCamera` trait (`pc/src/webcam.rs`)
       with v4l2loopback as the Linux impl; cross-platform clock; `%APPDATA%\acam\language`; per-OS default device.
       Builds on `x86_64-pc-windows-msvc`, `cargo test` green.
